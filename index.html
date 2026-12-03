@@ -344,6 +344,10 @@ body.tv .cinema-hint{font-size:1.05rem;top:20px}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input id="q" type="text" placeholder="Название, ID или ссылка КиноПоиска" autocomplete="off" />
           <div class="spin" id="spin"></div>
+          <div class="player-switch" style="margin:0 6px 0 4px">
+            <button class="psw" id="pswAlloha" data-p="alloha">Alloha</button>
+            <button class="psw" id="pswLift" data-p="lift">Lift</button>
+          </div>
           <button class="btn p" id="go">Найти</button>
         </div>
       </section>
@@ -566,23 +570,19 @@ function renderPlayerBar() {
     `<button class="btn" id="cineBtn" title="Свет в зале">${ic('light')}<span id="cineLbl">Свет</span></button>`;
   updateCineBtn();
 }
-$('plAct').addEventListener('click', e => {
+function updatePlayerSwitchUI() {
+  const a = $('pswAlloha'), l = $('pswLift');
+  if (a) a.classList.toggle('on', playerMode === 'alloha');
+  if (l) l.classList.toggle('on', playerMode === 'lift');
+}
+document.addEventListener('click', e => {
   const psw = e.target.closest('.psw');
-  if (psw) {
-    playerMode = psw.dataset.p;
-    try { localStorage.setItem('kl_player', JSON.stringify(playerMode)); } catch {}
-    if (current) loadPlayer(current);
-    renderPlayerBar();
-    return;
-  }
-  const b = e.target.closest('button[data-s]');
-  if (b && current) {
-    const o = lib[current] || {};
-    put(current, null, o.status === b.dataset.s ? 'watching' : b.dataset.s);
-    return;
-  }
-  const cb = e.target.closest('#cineBtn');
-  if (cb) { cinemaUserOff = cinemaOn; updateCinema(); }
+  if (!psw) return;
+  playerMode = psw.dataset.p;
+  try { localStorage.setItem('kl_player', JSON.stringify(playerMode)); } catch {}
+  updatePlayerSwitchUI();
+  if (current && view === 'watch') loadPlayer(current);
+  renderPlayerBar();
 });
 $('plBack').onclick = () => closePlayer();
 function renderAll() {
@@ -609,13 +609,8 @@ function loadPlayer(id) {
   wrap.innerHTML = '';
   if (playerMode === 'lift') {
     const o = lib[id] || {};
-    const name = o.name || ('ID ' + id);
-    wrap.innerHTML = `
-      <div class="lift-panel">
-        <h3>Смотреть в Lift</h3>
-        <p>У Lift нет встраиваемого плеера по ID КиноПоиска.<br>Откройте сайт и найдите «${esc(name)}» в поиске.</p>
-        <button class="btn p" onclick="window.open('${LIFT_URL}', '_blank')">Открыть Lift</button>
-      </div>`;
+    const name = encodeURIComponent(o.name || '');
+    wrap.innerHTML = `<iframe src="https://liftw.ws/search.html" allowfullscreen allow="autoplay; fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>`;
     return;
   }
   wrap.innerHTML = '<div class="sk" id="sk">Загрузка плеера…</div>';
@@ -630,6 +625,15 @@ function loadPlayer(id) {
 }
 function openFilm(id, meta) {
   id = String(id);
+  if (playerMode === 'lift') {
+    if (view !== 'watch') prevView = view;
+    current = id;
+    put(id, meta, lib[id]?.status === 'watched' ? 'watched' : 'watching');
+    cinemaUserOff = false;
+    go('watch');
+    loadPlayer(id);
+    return;
+  }
   if (view !== 'watch') prevView = view;
   current = id;
   put(id, meta, lib[id]?.status === 'watched' ? 'watched' : 'watching');
@@ -655,6 +659,18 @@ $('go').onclick = search;
 async function search() {
   const raw = q.value.trim();
   if (!raw) return;
+  if (playerMode === 'lift') {
+    // Lift: открываем поиск в iframe
+    if (view !== 'watch') {
+      prevView = view;
+      current = 'lift';
+      cinemaUserOff = false;
+      go('watch');
+    }
+    loadPlayer('lift');
+    toast('Поиск Lift открыт в плеере');
+    return;
+  }
   const id = extractID(raw);
   if (isID(id)) { q.value = ''; openFilm(id); return; }
   if (view !== 'search') go('search');
@@ -833,6 +849,7 @@ const applySide = () => {
 };
 $('collapse').onclick = () => { sideMin = !sideMin; try { localStorage.setItem('kl_side_min', JSON.stringify(sideMin)); } catch {} applySide(); };
 applySide();
+updatePlayerSwitchUI();
 go('home');
 const startId = new URLSearchParams(location.search).get('id');
 if (startId && isID(startId)) openFilm(startId);
