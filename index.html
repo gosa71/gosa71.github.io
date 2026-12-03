@@ -276,51 +276,18 @@ body.tv .cinema-hint{font-size:1.05rem;top:20px}
   body.cinema .burger{opacity:.1}
 }
 
-/* Переключатель плееров */
-.player-switch{
-  display:flex;
-  gap:6px;
-  align-items:center;
-  margin-right:8px;
+body.lift-mode .side,
+body.lift-mode .burger,
+body.lift-mode .tvbar,
+body.lift-mode main > .view:not(#v-lift) {
+  display: none !important;
 }
-.player-switch .lbl{
-  font-size:.78rem;
-  color:var(--t3);
-  font-weight:600;
-  margin-right:4px;
+body.lift-mode #v-lift {
+  display: block !important;
 }
-.psw{
-  padding:6px 14px;
-  font-size:.8rem;
-  font-weight:600;
-  border-radius:999px;
-  border:1px solid var(--line);
-  background:var(--card2);
-  color:var(--t2);
-  transition:.15s;
+#v-lift {
+  display: none;
 }
-.psw.on{
-  background:linear-gradient(135deg,var(--p),var(--pd));
-  color:#fff;
-  border-color:transparent;
-  box-shadow:0 4px 14px rgba(249,115,22,.4);
-}
-.lift-panel{
-  position:absolute;
-  inset:0;
-  z-index:3;
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  justify-content:center;
-  gap:18px;
-  background:linear-gradient(180deg,rgba(8,8,15,.6),rgba(8,8,15,.95));
-  text-align:center;
-  padding:24px;
-}
-.lift-panel h3{font-size:1.35rem;font-weight:700}
-.lift-panel p{color:var(--t2);max-width:420px;font-size:.95rem}
-.lift-panel .btn{font-size:1rem;padding:14px 28px}
 </style>
 </head>
 <body>
@@ -344,10 +311,6 @@ body.tv .cinema-hint{font-size:1.05rem;top:20px}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input id="q" type="text" placeholder="Название, ID или ссылка КиноПоиска" autocomplete="off" />
           <div class="spin" id="spin"></div>
-          <div class="player-switch" style="margin:0 6px 0 4px">
-            <button class="psw" id="pswAlloha" data-p="alloha">Alloha</button>
-            <button class="psw" id="pswLift" data-p="lift">Lift</button>
-          </div>
           <button class="btn p" id="go">Найти</button>
         </div>
       </section>
@@ -372,6 +335,9 @@ body.tv .cinema-hint{font-size:1.05rem;top:20px}
       <div class="pl-act" id="plAct"></div>
     </div>
     <div class="wrap" id="wrap"><div class="sk" id="sk">Загрузка плеера…</div></div>
+  </section>
+  <section class="view" id="v-lift" style="padding:0;max-width:none;margin:0;height:100vh;position:fixed;inset:0;z-index:5;background:#000;">
+    <iframe id="liftFrame" src="about:blank" allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture" style="width:100%;height:100%;border:0;"></iframe>
   </section>
 </main>
 <div class="cinema-hint" id="cineHint">Режим кинотеатра · нажмите <b>«Свет»</b>, чтобы вернуть меню</div>
@@ -415,7 +381,6 @@ let current = null, workerDown = false;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'})[c]);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const store = () => { try { localStorage.setItem(LIB_KEY, JSON.stringify(lib)); } catch {} };
-let playerMode = load('kl_player', 'alloha'); // 'alloha' | 'lift'
 const extractID = s => { const m = s.match(/kinopoisk\.ru\/(?:film|series)\/(\d+)/); return m ? m[1] : s.trim(); };
 const isID = s => /^\d{1,10}$/.test(s);
 let lib = load(LIB_KEY, null);
@@ -471,7 +436,7 @@ function toast(msg, label, fn) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('on'), 6000);
 }
-const NAVITEMS = [['home','home','Главная'],['search','search','Поиск'],['watching','play','Смотрю'],['watched','check','Просмотрено'],['later','clock','Буду смотреть']];
+const NAVITEMS = [['home','home','Главная'],['search','search','Поиск'],['watching','play','Смотрю'],['watched','check','Просмотрено'],['later','clock','Буду смотреть'],['lift','film','Lift']];
 const MOVES = {
   watching: [['watched','check','Просмотрено']],
   watched: [['watching','undo','Смотреть снова']],
@@ -488,13 +453,20 @@ $('sideNav').addEventListener('click', e => { const b = e.target.closest('button
 function go(v) {
   if (view === 'watch' && v !== 'watch') { current = null; $('wrap').innerHTML = ''; }
   view = v;
-  const page = TABS[v] ? 'list' : v;
-  ['home','search','list','watch'].forEach(k => $('v-'+k).classList.toggle('on', k===page));
+  const page = v === 'lift' ? 'lift' : (TABS[v] ? 'list' : v);
+  ['home', 'search', 'list', 'watch', 'lift'].forEach(k => $('v-' + k).classList.toggle('on', k === page));
   if (v === 'home') $('slotHome').appendChild($('searchBox'));
   if (v === 'search') $('slotSearch').appendChild($('searchBox'));
+  if (v === 'lift') {
+    const f = $('liftFrame');
+    if (f && f.src === 'about:blank') f.src = LIFT_URL;
+    document.body.classList.add('lift-mode');
+  } else {
+    document.body.classList.remove('lift-mode');
+  }
   document.body.classList.remove('drawer');
   renderAll();
-  window.scrollTo(0,0);
+  window.scrollTo(0, 0);
   if (v === 'search' && matchMedia('(hover:hover)').matches) q.focus();
   updateCinema();
 }
@@ -559,31 +531,20 @@ function renderResults() {
 function renderPlayerBar() {
   if (view !== 'watch' || !current) return;
   const o = lib[current] || {};
-  $('plTitle').innerHTML = esc(o.name || 'ID '+current) + (o.year ? `<small>${esc(o.year)}</small>` : '');
-  $('plAct').innerHTML = `
-    <div class="player-switch">
-      <span class="lbl">Плеер:</span>
-      <button class="psw ${playerMode==='alloha'?'on':''}" data-p="alloha">Alloha</button>
-      <button class="psw ${playerMode==='lift'?'on':''}" data-p="lift">Lift</button>
-    </div>
-    ` + [['watched','check','Просмотрено'],['later','clock','Буду смотреть']].map(([s,i,l]) => `<button class="btn ${o.status===s?'on':''}" data-s="${s}">${ic(i)}${l}</button>`).join('') +
+  $('plTitle').innerHTML = esc(o.name || 'ID ' + current) + (o.year ? `<small>${esc(o.year)}</small>` : '');
+  $('plAct').innerHTML = [['watched','check','Просмотрено'],['later','clock','Буду смотреть']].map(([s,i,l]) => `<button class="btn ${o.status===s?'on':''}" data-s="${s}">${ic(i)}${l}</button>`).join('') +
     `<button class="btn" id="cineBtn" title="Свет в зале">${ic('light')}<span id="cineLbl">Свет</span></button>`;
   updateCineBtn();
 }
-function updatePlayerSwitchUI() {
-  const a = $('pswAlloha'), l = $('pswLift');
-  if (a) a.classList.toggle('on', playerMode === 'alloha');
-  if (l) l.classList.toggle('on', playerMode === 'lift');
+function updateCineBtn() { const lbl = $('cineLbl'); if (lbl) lbl.textContent = cinemaOn ? 'Свет' : 'кинотеатр'; }
+function updateCinema() {
+  const playing = view === 'watch';
+  const want = playing && !isFullscreen() && !cinemaUserOff;
+  if (want === cinemaOn) { updateCineBtn(); return; }
+  cinemaOn = want;
+  document.body.classList.toggle('cinema', want);
+  updateCineBtn();
 }
-document.addEventListener('click', e => {
-  const psw = e.target.closest('.psw');
-  if (!psw) return;
-  playerMode = psw.dataset.p;
-  try { localStorage.setItem('kl_player', JSON.stringify(playerMode)); } catch {}
-  updatePlayerSwitchUI();
-  if (current && view === 'watch') loadPlayer(current);
-  renderPlayerBar();
-});
 $('plBack').onclick = () => closePlayer();
 function renderAll() {
   renderSide();
@@ -594,25 +555,9 @@ function renderAll() {
 }
 let cinemaOn = false, cinemaUserOff = false;
 const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
-function updateCineBtn() { const lbl = $('cineLbl'); if (lbl) lbl.textContent = cinemaOn ? 'Свет' : 'кинотеатр'; }
-function updateCinema() {
-  const playing = view === 'watch';
-  const want = playing && !isFullscreen() && !cinemaUserOff;
-  if (want === cinemaOn) { updateCineBtn(); return; }
-  cinemaOn = want;
-  document.body.classList.toggle('cinema', want);
-  updateCineBtn();
-}
 ['fullscreenchange','webkitfullscreenchange','MSFullscreenChange','msfullscreenchange'].forEach(ev => document.addEventListener(ev, updateCinema));
 function loadPlayer(id) {
   const wrap = $('wrap');
-  wrap.innerHTML = '';
-  if (playerMode === 'lift') {
-    const o = lib[id] || {};
-    const name = encodeURIComponent(o.name || '');
-    wrap.innerHTML = `<iframe src="https://liftw.ws/search.html" allowfullscreen allow="autoplay; fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>`;
-    return;
-  }
   wrap.innerHTML = '<div class="sk" id="sk">Загрузка плеера…</div>';
   const f = document.createElement('iframe');
   f.allowFullscreen = true;
@@ -625,15 +570,6 @@ function loadPlayer(id) {
 }
 function openFilm(id, meta) {
   id = String(id);
-  if (playerMode === 'lift') {
-    if (view !== 'watch') prevView = view;
-    current = id;
-    put(id, meta, lib[id]?.status === 'watched' ? 'watched' : 'watching');
-    cinemaUserOff = false;
-    go('watch');
-    loadPlayer(id);
-    return;
-  }
   if (view !== 'watch') prevView = view;
   current = id;
   put(id, meta, lib[id]?.status === 'watched' ? 'watched' : 'watching');
@@ -659,18 +595,6 @@ $('go').onclick = search;
 async function search() {
   const raw = q.value.trim();
   if (!raw) return;
-  if (playerMode === 'lift') {
-    // Lift: открываем поиск в iframe
-    if (view !== 'watch') {
-      prevView = view;
-      current = 'lift';
-      cinemaUserOff = false;
-      go('watch');
-    }
-    loadPlayer('lift');
-    toast('Поиск Lift открыт в плеере');
-    return;
-  }
   const id = extractID(raw);
   if (isID(id)) { q.value = ''; openFilm(id); return; }
   if (view !== 'search') go('search');
@@ -849,7 +773,6 @@ const applySide = () => {
 };
 $('collapse').onclick = () => { sideMin = !sideMin; try { localStorage.setItem('kl_side_min', JSON.stringify(sideMin)); } catch {} applySide(); };
 applySide();
-updatePlayerSwitchUI();
 go('home');
 const startId = new URLSearchParams(location.search).get('id');
 if (startId && isID(startId)) openFilm(startId);
